@@ -18,9 +18,12 @@ import {
   type StartKey,
   type Trade,
 } from "@/lib/engine";
-import { fmtDate, fmtMoney, fmtPct, fmtPrice } from "@/lib/format";
+import { fmtDate, fmtDay, fmtMoney, fmtPct, fmtPrice, fmtTimeET } from "@/lib/format";
+import { withProvisional, type LiveView } from "@/lib/live";
+import { nextTradingDay } from "@/lib/market";
 import { buildChartData, RANGES, viewToQuery, type ViewState } from "@/lib/view";
 import Chart from "./Chart";
+import { useLive } from "./useLive";
 
 const STARTS: StartKey[] = ["2010", "1999"];
 const START_LABEL: Record<StartKey, string> = { "2010": "From 2010", "1999": "From 1999" };
@@ -66,6 +69,14 @@ export default function Tracker({ series, asOf, initialView }: { series: Series;
     () => buildChartData(sel.run, hold.q, hold.t, view.range),
     [sel, hold, view.range],
   );
+  const live = useLive(series);
+  const preview = useMemo(
+    () =>
+      live?.provisional
+        ? runStrategy(withProvisional(series, live), { drop: view.drop, sell: view.sell, start: START_DATES[view.from] })
+        : null,
+    [live, series, view.drop, view.sell, view.from],
+  );
   const update = (patch: Partial<ViewState>) => setView((v) => ({ ...v, ...patch }));
   const versionName = `${view.drop}% drop, ${SELL_LONG[view.sell]}`;
 
@@ -82,7 +93,15 @@ export default function Tracker({ series, asOf, initialView }: { series: Series;
         </p>
       </header>
 
-      <Status run={sel.run} view={view} versionName={versionName} asOf={asOf} all={all.runs} />
+      <Status
+        run={sel.run}
+        preview={preview}
+        live={live}
+        view={view}
+        versionName={versionName}
+        asOf={asOf}
+        all={all.runs}
+      />
 
       <section className="card" aria-labelledby="chart-h">
         <div className="section-head">
@@ -189,12 +208,16 @@ function Legend() {
 
 function Status({
   run,
+  preview,
+  live,
   view,
   versionName,
   asOf,
   all,
 }: {
   run: RunResult;
+  preview: RunResult | null;
+  live: LiveView | null;
   view: ViewState;
   versionName: string;
   asOf: string;
@@ -203,6 +226,7 @@ function Status({
   const s = run.status;
   const t = s.openTrade;
   const other = (from: StartKey) => all.get(`${view.drop}-${view.sell}-${from}`)!.m;
+  const toLive = live?.qqqToLive ?? 1;
 
   let headline: string;
   if (s.pending?.kind === "buy") headline = "Buy signal";
@@ -211,6 +235,7 @@ function Status({
 
   return (
     <section className="card status" aria-labelledby="status-h">
+      <MarketBadge live={live} asOf={asOf} />
       <p className="eyebrow">
         {versionName} · {START_LABEL[view.from]} · <a href="#settings">change</a>
       </p>
@@ -221,8 +246,8 @@ function Status({
       {s.pending && (
         <p className="pending">
           QQQ closed {s.pending.kind === "buy" ? `${view.drop}% or more below its high` : "past the sell rule"} on{" "}
-          {fmtDate(s.pending.signalDate)}. The strategy {s.pending.kind === "buy" ? "buys TQQQ" : "sells TQQQ"} at the next
-          trading day&rsquo;s close.
+          {fmtDate(s.pending.signalDate)}. The strategy {s.pending.kind === "buy" ? "buys TQQQ" : "sells TQQQ"} at the
+          close on {fmtDay(nextTradingDay(s.pending.signalDate))}.
         </p>
       )}
 
@@ -237,7 +262,10 @@ function Status({
             </div>
             <div>
               <dt>Gain so far</dt>
-              <dd className={t.returnPct >= 0 ? "up" : "down"}>{fmtPct(t.returnPct)}</dd>
+              <dd>
+                <span className={t.returnPct >= 0 ? "up" : "down"}>{fmtPct(t.returnPct)}</span>{" "}
+                <span className="sub">at the {fmtDate(asOf)} close</span>
+              </dd>
             </div>
           </>
         )}
@@ -246,17 +274,19 @@ function Status({
           <dd>
             {fmtPct(s.pctBelowRef)}{" "}
             <span className="sub">
-              ({fmtPrice(s.lastQqq)} vs {fmtPrice(s.refHigh)} on {fmtDate(s.refHighDate)})
+              at the {fmtDate(asOf)} close (high {fmtPrice(s.refHigh * toLive)} on {fmtDate(s.refHighDate)})
             </span>
           </dd>
         </div>
         <div>
           <dt>Next signal</dt>
           <dd>
-            <NextTrigger s={s} />
+            <NextTrigger s={s} live={live} />
           </dd>
         </div>
       </dl>
+
+      {live && <LiveBlock live={live} run={run} preview={preview} />}
 
       <div className="both-starts" aria-label="This version from both start dates">
         {STARTS.map((from) => {
@@ -272,38 +302,162 @@ function Status({
       </div>
 
       <p className="fine">
-        Prices to the {fmtDate(asOf)} close. Live prices are not connected yet.
+        Trades and results use official closes only, to the {fmtDate(asOf)} close. Prices on this card are in
+        today&rsquo;s terms; older prices in the tables are adjusted for dividends and splits.
       </p>
     </section>
   );
 }
 
-function NextTrigger({ s }: { s: RunResult["status"] }) {
+function MarketBadge({ live, asOf }: { live: LiveView | null; asOf: string }) {
+  if (!live) {
+    return <p className="market market-unknown">Checking live prices…</p>;
+  }
+  const c = live.clock;
+  const qTime = live.quotes ? Math.min(live.quotes.QQQ.time, live.quotes.TQQQ.time) : null;
+  let label: string;
+  let detail: string;
+  switch (live.state) {
+    case "open":
+      label = "Market open";
+      detail = `prices at ${fmtTimeET(qTime!)}${c.earlyClose ? ` · closes early at ${fmtTimeET(c.closesAt)}` : ` · closes ${fmtTimeET(c.closesAt)}`}`;
+      break;
+    case "delayed":
+      label = "Market open · prices delayed";
+      detail = qTime ? `last price ${fmtTimeET(qTime)}` : "no recent price";
+      break;
+    case "closed":
+      label = "Market closed";
+      detail = `opens ${fmtDay(c.session)}, ${fmtTimeET(c.opensAt)}${c.earlyClose ? ` (closes early at ${fmtTimeET(c.closesAt)})` : ""}`;
+      break;
+    default:
+      label = "Live prices unavailable";
+      detail = `showing the ${fmtDate(asOf)} close`;
+  }
+  return (
+    <p className={`market market-${live.state}`} role="status">
+      <span className="market-dot" aria-hidden="true" />
+      <strong>{label}</strong>
+      <span className="sub market-detail">{detail}</span>
+    </p>
+  );
+}
+
+function LiveBlock({ live, run, preview }: { live: LiveView; run: RunResult; preview: RunResult | null }) {
+  if (!live.quotes) return null;
+  const q = live.quotes.QQQ;
+  const tq = live.quotes.TQQQ;
+  const p = live.provisional;
+  const ps = preview?.status;
+  const s = run.status;
+  const title = p
+    ? p.isClosingPrice
+      ? `Today’s close (${fmtDay(p.date)}), waiting for the official data`
+      : `Today so far (${fmtDay(p.date)}), provisional`
+    : `Latest prices`;
+
+  let outlook: React.ReactNode = null;
+  if (p && ps) {
+    const word = p.isClosingPrice ? "At today’s close" : "If the market closed now";
+    if (s.pending) {
+      // Yesterday's signal executes at today's close.
+      outlook = (
+        <>
+          {s.pending.kind === "buy" ? "Buying" : "Selling"} TQQQ at today&rsquo;s close, about{" "}
+          <strong>{fmtPrice(tq.price)}</strong> now.
+        </>
+      );
+    } else if (ps.pending?.signalDate === p.date) {
+      outlook = (
+        <>
+          {word}: <strong>{ps.pending.kind === "buy" ? "buy signal" : "sell signal"}</strong>. The strategy would{" "}
+          {ps.pending.kind === "buy" ? "buy" : "sell"} TQQQ at the close on {fmtDay(nextTradingDay(p.date))}. Not a trade until
+          the official close is in the data.
+        </>
+      );
+    } else {
+      outlook = <>{word}: no signal.</>;
+    }
+  }
+
+  return (
+    <div className="live" aria-label="Live prices">
+      <p className="live-title">{title}</p>
+      <div className="live-prices">
+        <LivePrice symbol="QQQ" q={q} />
+        <LivePrice symbol="TQQQ" q={tq} />
+      </div>
+      {p && ps && (
+        <dl className="facts">
+          {s.openTrade && ps.openTrade && (
+            <div>
+              <dt>Gain so far</dt>
+              <dd className={ps.openTrade.returnPct >= 0 ? "up" : "down"}>{fmtPct(ps.openTrade.returnPct)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>QQQ vs reference high</dt>
+            <dd>{fmtPct(ps.pctBelowRef)}</dd>
+          </div>
+        </dl>
+      )}
+      {outlook && <p className="outlook">{outlook}</p>}
+      {live.note && <p className="fine">{live.note}</p>}
+      {live.fetchedAt && (
+        <p className="fine">
+          Updated {fmtTimeET(live.fetchedAt)} · refreshes every minute
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LivePrice({ symbol, q }: { symbol: string; q: { price: number; previousClose: number } }) {
+  const move = q.price / q.previousClose - 1;
+  return (
+    <div>
+      <span className="sub">{symbol}</span>
+      <strong>{fmtPrice(q.price)}</strong>
+      <span className={move >= 0 ? "up" : "down"}>{fmtPct(move, 2)}</span>
+    </div>
+  );
+}
+
+function NextTrigger({ s, live }: { s: RunResult["status"]; live: LiveView | null }) {
+  const k = live?.qqqToLive ?? 1;
+  const nowQ = live?.quotes?.QQQ.price ?? s.lastQqq * k;
+  const nowT = live?.quotes?.TQQQ.price ?? s.lastTqqq;
+  const from = live?.quotes ? "from now" : "from last close";
+  // Distance to a trigger, or a note that the price is already past it.
+  const dist = (move: number, past: boolean) => (past ? "already past it now" : `${fmtPct(move)} ${from}`);
   if (s.pending) return <>Already fired: trade at the next close.</>;
   if (s.buyTriggerQqq !== null) {
+    const p = s.buyTriggerQqq * k;
     return (
       <>
-        Buy if QQQ closes at or below <strong>{fmtPrice(s.buyTriggerQqq)}</strong>{" "}
-        <span className="sub">({fmtPct(s.buyTriggerQqq / s.lastQqq - 1)} from last close)</span>
+        Buy if QQQ closes at or below <strong>{fmtPrice(p)}</strong>{" "}
+        <span className="sub">({dist(p / nowQ - 1, nowQ <= p)})</span>
       </>
     );
   }
   if (s.sellTriggerQqq !== null) {
+    const p = s.sellTriggerQqq * k;
     return (
       <>
-        Sell if QQQ closes at or above <strong>{fmtPrice(s.sellTriggerQqq)}</strong>{" "}
-        <span className="sub">({fmtPct(s.sellTriggerQqq / s.lastQqq - 1)} from last close)</span>
+        Sell if QQQ closes at or above <strong>{fmtPrice(p)}</strong>{" "}
+        <span className="sub">({dist(p / nowQ - 1, nowQ >= p)})</span>
       </>
     );
   }
   if (s.sellTriggerTqqq !== null) {
-    const tMove = s.sellTriggerTqqq / s.lastTqqq - 1;
-    const qApprox = s.lastQqq * (1 + tMove / 3);
+    const p = s.sellTriggerTqqq * (live?.tqqqToLive ?? 1); // the buy price is adjusted; convert to today's terms
+    const tMove = p / nowT - 1;
+    const qApprox = nowQ * (1 + tMove / 3);
     return (
       <>
-        Sell if TQQQ closes at or above <strong>{fmtPrice(s.sellTriggerTqqq)}</strong>{" "}
+        Sell if TQQQ closes at or above <strong>{fmtPrice(p)}</strong>{" "}
         <span className="sub">
-          ({fmtPct(tMove)} from last close; about QQQ {fmtPrice(qApprox)} if it happened in one day)
+          ({nowT >= p ? "already past it now" : `${fmtPct(tMove)} ${from}; about QQQ ${fmtPrice(qApprox)} if it happened in one day`})
         </span>
       </>
     );
@@ -524,6 +678,12 @@ function Rules() {
         </li>
         <li>
           <strong>End value</strong> includes an open trade at the latest close.
+        </li>
+        <li>
+          <strong>Live prices.</strong> During US market hours the status card shows prices refreshed about once a
+          minute. They are provisional: today&rsquo;s move (live price against yesterday&rsquo;s close) is applied to the
+          adjusted history, and nothing counts as a signal or a trade until the official close is in the data. Market
+          hours follow the US exchange calendar, including holidays and 1 pm early closes.
         </li>
       </ol>
     </section>

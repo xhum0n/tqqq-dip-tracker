@@ -222,6 +222,83 @@ h2 {
   font-size: 1.3rem;
 }
 
+/* ---- Market badge and live prices ---- */
+
+.market {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.market-detail {
+  flex-basis: 100%;
+  padding-left: 14px;
+}
+
+.outlook {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--grid);
+}
+
+.market-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  flex: none;
+}
+
+.market-open .market-dot {
+  background: var(--up);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent);
+}
+
+.market-delayed .market-dot {
+  background: #fbb315;
+}
+
+.market-unavailable .market-dot {
+  background: var(--down);
+}
+
+.market-unknown {
+  color: var(--text-secondary);
+}
+
+.live {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--axis);
+  border-radius: 8px;
+}
+
+.live-title {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.live-prices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.live-prices > div {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-prices strong {
+  font-size: 1.15rem;
+}
+
 /* ---- Segmented buttons ---- */
 
 .seg {

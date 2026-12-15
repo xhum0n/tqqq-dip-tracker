@@ -38,3 +38,18 @@ export function fmtPct(v: number, digits = 1, signed = true): string {
   const sign = signed && v > 0 && Number(clean) !== 0 ? "+" : "";
   return `${sign}${clean.replace("-", "−")}%`;
 }
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "2026-12-15" -> "Tue 15 Dec" */
+export function fmtDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MONTHS[m - 1]}`;
+}
+
+const etFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
+/** An instant as New York clock time: "9:30 AM ET" */
+export function fmtTimeET(ms: number): string {
+  return `${etFmt.format(new Date(ms))} ET`;
+}
