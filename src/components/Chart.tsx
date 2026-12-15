@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtDate, fmtMoney, fmtMoneyShort, fmtPct } from "@/lib/format";
 import type { ChartData } from "@/lib/view";
 
-type Palette = {
+export type Palette = {
   surface: string;
   text: string;
   textSecondary: string;
@@ -34,7 +34,7 @@ type Palette = {
   sellMarker: string;
 };
 
-function readPalette(el: HTMLElement): Palette {
+export function readPalette(el: HTMLElement): Palette {
   const cs = getComputedStyle(el);
   const v = (name: string) => cs.getPropertyValue(name).trim();
   return {
@@ -54,9 +54,9 @@ function readPalette(el: HTMLElement): Palette {
 
 // ---- Background bands: shading while holding TQQQ, and the simulated-TQQQ era ----
 
-type Band = { from: string; to: string; kind: "hold" | "sim" };
+export type Band = { from: string; to: string; kind: "hold" | "sim" };
 
-class BandsPrimitive implements ISeriesPrimitive<Time> {
+export class BandsPrimitive implements ISeriesPrimitive<Time> {
   bands: Band[] = [];
   colors = { hold: "rgba(37,125,224,0.12)", sim: "rgba(0,0,0,0.06)", simText: "#666" };
   private chart: IChartApi | null = null;

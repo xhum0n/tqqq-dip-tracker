@@ -113,3 +113,33 @@ export function buildChartData(run: RunResult, holdQ: HoldResult, holdT: HoldRes
     rangeKey: range,
   };
 }
+
+export interface PriceChartData {
+  log: boolean; // log scale for the long view
+  qqq: Point[];
+  tqqq: Point[];
+  holdingSpans: ChartData["holdingSpans"];
+  markers: ChartData["markers"];
+  simulatedUntil: string | null;
+  rangeKey: RangeKey;
+}
+
+/** QQQ and TQQQ prices over the same window as the strategy chart, with that version's trades. */
+export function buildPriceData(
+  series: { dates: string[]; qqq: number[]; tqqq: number[] },
+  strategy: ChartData,
+): PriceChartData {
+  const from = strategy.strategy[0].time;
+  const i0 = series.dates.indexOf(from);
+  const n = strategy.strategy.length;
+  const pts = (arr: number[]) => series.dates.slice(i0, i0 + n).map((time, k) => ({ time, value: arr[i0 + k] }));
+  return {
+    log: strategy.rangeKey === "max",
+    qqq: pts(series.qqq),
+    tqqq: pts(series.tqqq),
+    holdingSpans: strategy.holdingSpans,
+    markers: strategy.markers,
+    simulatedUntil: strategy.simulatedUntil,
+    rangeKey: strategy.rangeKey,
+  };
+}
