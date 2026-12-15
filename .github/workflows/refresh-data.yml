@@ -1,0 +1,59 @@
+name: Refresh data
+
+# After each US market close: reload both price files in full, check them, and
+# commit data/history.json only if they pass. A rejected refresh keeps the last
+# good data, records why in data/status.json, and marks this run as failed.
+on:
+  schedule:
+    # GitHub schedules are in UTC and can run late. Two runs cover New York's
+    # winter and summer time (17:15/18:15 and 18:15/19:15 ET); the third,
+    # around 21:15/22:15 ET, catches a source that updated late.
+    - cron: "15 22 * * 1-5"
+    - cron: "15 23 * * 1-5"
+    - cron: "15 2 * * 2-6"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download and check
+        id: refresh
+        continue-on-error: true
+        run: npm run -s data:refresh
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet -- data; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AS_OF=$(node -p "require('./data/status.json').asOf")
+          if [ "$(node -p "require('./data/status.json').ok")" = "true" ]; then
+            MSG="Data: prices to the $AS_OF close"
+          else
+            MSG="Data: refresh rejected, keeping prices to the $AS_OF close"
+          fi
+          git add data
+          git commit -m "$MSG"
+          git push
+      - name: Report a rejected refresh
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "::error::Refresh rejected: $(node -p "require('./data/status.json').message")"
+          exit 1

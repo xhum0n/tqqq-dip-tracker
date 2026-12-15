@@ -19,6 +19,7 @@ import {
   type Trade,
 } from "@/lib/engine";
 import { fmtDate, fmtDay, fmtMoney, fmtPct, fmtPrice, fmtTimeET } from "@/lib/format";
+import type { DataStatus } from "@/lib/history";
 import { withProvisional, type LiveView } from "@/lib/live";
 import { nextTradingDay } from "@/lib/market";
 import { buildChartData, RANGES, viewToQuery, type ViewState } from "@/lib/view";
@@ -35,7 +36,17 @@ const SELL_LONG: Record<SellRule, string> = {
 
 type Key = `${Drop}-${SellRule}-${StartKey}`;
 
-export default function Tracker({ series, asOf, initialView }: { series: Series; asOf: string; initialView: ViewState }) {
+export default function Tracker({
+  series,
+  asOf,
+  dataStatus,
+  initialView,
+}: {
+  series: Series;
+  asOf: string;
+  dataStatus: DataStatus;
+  initialView: ViewState;
+}) {
   const [view, setView] = useState<ViewState>(initialView);
 
   // Keep the URL in step so a shared link opens the same view.
@@ -93,6 +104,14 @@ export default function Tracker({ series, asOf, initialView }: { series: Series;
         </p>
       </header>
 
+      {!dataStatus.ok && (
+        <p className="data-warning" role="alert">
+          <strong>Price data not updated.</strong> The data update
+          {dataStatus.failedOn ? ` on ${fmtDate(dataStatus.failedOn)}` : ""} was rejected
+          {dataStatus.message ? `: ${dataStatus.message}` : "."} Everything below uses the last good data, to the{" "}
+          {fmtDate(asOf)} close.
+        </p>
+      )}
       <Status
         run={sel.run}
         preview={preview}

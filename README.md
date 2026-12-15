@@ -27,7 +27,9 @@ npm run dev       # http://localhost:3000
 | `src/lib/view.ts` | URL state (`?drop=20&sell=12m&from=1999&range=5y`) and chart data |
 | `src/components/` | The page (`Tracker.tsx`) and the chart (`Chart.tsx`) |
 | `src/app/opengraph-image.tsx` | Preview image for shared links |
-| `data/history.json` | Last good price history (built by `scripts/build-data.ts`) |
+| `data/history.json` | Last good price history |
+| `data/status.json` | Result of the latest refresh |
+| `scripts/refresh-data.ts` | The daily refresh |
 | `tests/fixtures/` | Fixed copy of the source files to 2026-12-14, used by the tests |
 
 ## Live prices
@@ -40,6 +42,25 @@ unofficial and can change or block requests without notice.
 
 Live values are provisional: the page applies today's move (live price / previous
 unadjusted close) to the last adjusted close, and never records a trade from them.
+
+## Daily data refresh
+
+`.github/workflows/refresh-data.yml` runs after each US market close (three
+scheduled runs to cover daylight saving and a late source; it can also be run by
+hand from the Actions tab). It reloads both source files in full, because
+dividends and splits change old prices, then checks them (`src/lib/validate.ts`):
+
+- every trading day since 1999-03-10 is present, and none extra (US market calendar)
+- no QQQ daily move over 20%
+- the data doesn't end earlier than the current data
+- rows for a session that hasn't closed yet are ignored
+
+If the checks pass, it commits `data/history.json`, which redeploys the site. If
+not, it keeps the last good data, records the reason in `data/status.json` (the
+page then shows a notice with the date of the data in use), and the run fails, so
+GitHub emails the repo owner.
+
+To run it locally: `npm run data:refresh`.
 
 ## Data
 
