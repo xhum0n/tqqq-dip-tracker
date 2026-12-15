@@ -30,6 +30,7 @@ export interface Trade {
   buyDate: string;
   buyPrice: number; // TQQQ close on buy date
   refHigh: number; // QQQ reference high the dip fell from
+  refHighDate: string;
   sellSignalDate: string | null;
   sellDate: string | null; // null while open
   sellPrice: number | null;
@@ -48,6 +49,7 @@ export interface StrategyStatus {
   lastQqq: number;
   lastTqqq: number;
   refHigh: number; // current reference high (frozen while holding)
+  refHighDate: string;
   pctBelowRef: number; // lastQqq / refHigh - 1
   pending: Pending; // a signal fired at the last close; it executes at the next close
   openTrade: Trade | null;
@@ -107,6 +109,7 @@ export function runStrategy(series: Series, params: StrategyParams): RunResult {
   let cash = initial;
   let shares = 0;
   let refHigh = -Infinity;
+  let refHighDate = "";
   let pending: Pending = null;
   let open: Trade | null = null;
   let sellDueDate: string | null = null; // months12 rule
@@ -126,6 +129,7 @@ export function runStrategy(series: Series, params: StrategyParams): RunResult {
         buyDate: date,
         buyPrice: t,
         refHigh,
+        refHighDate,
         sellSignalDate: null,
         sellDate: null,
         sellPrice: null,
@@ -150,6 +154,7 @@ export function runStrategy(series: Series, params: StrategyParams): RunResult {
       open = null;
       sellDueDate = null;
       pending = null;
+      refHighDate = date;
       refHigh = q; // reference resets: highest close since the sale, including the sale day
       // Falls through: the sale-day close can itself be checked as a buy signal
       // (it can never fire, since the reference high is this close).
@@ -160,7 +165,10 @@ export function runStrategy(series: Series, params: StrategyParams): RunResult {
     // 2) Check today's close for a new signal.
     if (!executedToday && !pending) {
       if (!open) {
-        refHigh = Math.max(refHigh, q);
+        if (q > refHigh) {
+          refHigh = q;
+          refHighDate = date;
+        }
         if (q <= refHigh * (1 - dropFrac)) pending = { kind: "buy", signalDate: date };
       } else {
         const hit =
@@ -187,6 +195,7 @@ export function runStrategy(series: Series, params: StrategyParams): RunResult {
     lastQqq: lastQ,
     lastTqqq: lastT,
     refHigh: open ? open.refHigh : refHigh,
+    refHighDate: open ? open.refHighDate : refHighDate,
     pctBelowRef: lastQ / (open ? open.refHigh : refHigh) - 1,
     pending,
     openTrade: open,

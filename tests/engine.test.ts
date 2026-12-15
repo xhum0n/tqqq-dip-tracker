@@ -155,3 +155,13 @@ describe("metrics", () => {
     expect(m.cagr).toBeCloseTo(0.1, 2);
   });
 });
+
+describe("formatting", async () => {
+  const { fmtPct } = await import("../src/lib/format");
+  it("never shows a partial loss as -100%", () => {
+    expect(fmtPct(-0.9963, 0)).toBe("−99.6%");
+    expect(fmtPct(-1, 0)).toBe("−100%");
+    expect(fmtPct(0.123)).toBe("+12.3%");
+    expect(fmtPct(-0.00001)).toBe("0.0%");
+  });
+});
