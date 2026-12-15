@@ -3,7 +3,7 @@ import { metrics, runStrategy, START_DATES } from "@/lib/engine";
 import { fmtDate, fmtMoney, fmtPct } from "@/lib/format";
 import { loadHistory } from "@/lib/history";
 
-export const alt = "TQQQ dip tracker: current status of the default strategy";
+export const alt = "Road to Radiant: current status of the TQQQ dip-buying strategy";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -33,7 +33,7 @@ export default function Image() {
           color: "#191919",
         }}
       >
-        <div style={{ fontSize: 68, fontWeight: 700, letterSpacing: -1 }}>TQQQ dip tracker</div>
+        <div style={{ fontSize: 68, fontWeight: 700, letterSpacing: -1 }}>Road to Radiant</div>
         <div style={{ fontSize: 32, color: "#666666", marginTop: 8 }}>
           Buy TQQQ after QQQ falls 15%, sell at a new high
         </div>

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const TITLE = "TQQQ dip tracker";
+const TITLE = "Road to Radiant";
 const DESCRIPTION =
   "Buy TQQQ after QQQ falls 15% or 20%, sell by a fixed rule. Full history from 1999 and 2010, partly simulated. Not financial advice.";
 

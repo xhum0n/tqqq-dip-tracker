@@ -94,7 +94,7 @@ export default function Tracker({
   return (
     <>
       <header className="page-head">
-        <h1>TQQQ dip tracker</h1>
+        <h1>Road to Radiant</h1>
         <p className="lede">
           Buy TQQQ after QQQ falls {view.drop}% from its high. Sell by a fixed rule. Tracked from 1999 and from 2010.
         </p>

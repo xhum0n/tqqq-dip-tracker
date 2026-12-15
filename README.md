@@ -1,4 +1,6 @@
-# TQQQ dip tracker
+# Road to Radiant
+
+A TQQQ dip-buying strategy tracker.
 
 A public page that tracks a TQQQ dip-buying strategy: buy TQQQ after QQQ closes
 15% (or 20%) below its reference high, sell by one of three rules. Six versions,
